@@ -64,6 +64,11 @@ import kotlin.random.Random
     fun generatePrep() = generateByDate(SequenceType.PREP_MATERIAL, "yyyyMMdd")
 
     /**
+     * 生成盘点单号。
+     */
+    fun generateStockCheck() = generateByDate(SequenceType.STOCK_CHECK, "yyyyMMdd")
+
+    /**
      * 生成单个流水号。
      */
     fun generateSequence(sequenceType: SequenceType, value: String): String {

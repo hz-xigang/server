@@ -11,5 +11,6 @@ enum class SequenceType(
     MOVE_STOCK(5,"Move Stock"),
     PREP_MATERIAL(6,"Perp Material"),
     STOCK_OUT(7,"Stock OUT"),
+    STOCK_CHECK(8, "Stock Check"),
 
 }
