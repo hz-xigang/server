@@ -48,7 +48,9 @@ class ProdTagService(
     private val transferOrderDetailPlusService: TransferOrderDetailPlusService,
     private val prepOrderPlusService: PrepOrderPlusService,
     private val prepOrderDetailPlusService: PrepOrderDetailPlusService,
-    private val prepRecordPlusService: PrepRecordPlusService
+    private val prepRecordPlusService: PrepRecordPlusService,
+    private val shipRecordPlusService: ShipRecordPlusService,
+    private val transferRecordPlusService: TransferRecordPlusService
 ) : BaseService() {
 
     /**
@@ -226,7 +228,7 @@ class ProdTagService(
     }
 
     /**
-     * 检查条码对应的存货编码是否在发货指令单明细中
+     * 检查条码对应的存货编码是否在发货指令单明细中，并校验数量不超过计划发货数量
      *
      * @param shipNo 发货指令单号
      * @param tagNo  纸箱条码
@@ -236,23 +238,51 @@ class ProdTagService(
         val shipOrder = shipOrderPlusService.findByNo(shipNo)
             ?: throw WebException("发货指令单【${shipNo}】不存在")
 
-
         val tag = prodTagPlusService.findVoByTagNo(tagNo)
             ?: throw WebException("条码【${tagNo}】不存在")
-        
 
         val details = shipOrderDetailPlusService.listByPId(shipOrder.id)
-        val matched = details.any { d -> d.inventoryCode != null && d.inventoryCode == tag.inventoryCode }
+        val matchedDetails = details.filter { d -> d.inventoryCode != null && d.inventoryCode == tag.inventoryCode }
 
-        if (!matched) {
+        if (matchedDetails.isEmpty()) {
             throw WebException("【${tagNo}】存货编码【${tag.inventoryCode}】不在发货指令清单中")
+        }
+
+        // 1. 检查当前条码是否已在此发货指令单的历史记录中
+        val historyRecords = shipRecordPlusService.listByShipOrder(shipOrder.shipNo)
+        val historyTagNos = historyRecords.mapNotNull { it.tagNo }.filter { it.isNotBlank() }.toSet()
+        if (historyTagNos.contains(tagNo)) {
+            throw WebException("条码【${tagNo}】已在此发货单中发货，请勿重复扫描")
+        }
+
+        // 2. 计算该存货编码的历史已发总数量
+        val historyProdTags = if (historyTagNos.isNotEmpty()) {
+            prodTagPlusService.listByTagNos(historyTagNos.toList())
+        } else {
+            emptyList()
+        }
+        val historyQty = historyProdTags
+            .filter { it.inventoryCode == tag.inventoryCode }
+            .fold(BigDecimal.ZERO) { acc, t -> acc.add(t.qty ?: BigDecimal.ZERO) }
+
+        // 3. 计算该存货编码在发货指令单中的计划发货总数量
+        val planQty = matchedDetails.fold(BigDecimal.ZERO) { acc, d ->
+            acc.add(d.qty ?: BigDecimal.ZERO)
+        }
+
+        // 4. 当前条码数量与超量校验
+        val curQty = tag.qty ?: BigDecimal.ZERO
+        val totalQty = historyQty.add(curQty)
+        if (totalQty > planQty) {
+            val remainQty = planQty.subtract(historyQty).max(BigDecimal.ZERO)
+            throw WebException("存货编码【${tag.inventoryCode}】计划发货数量为 $planQty，已发数量为 $historyQty，当前条码数量为 $curQty，剩余最多可发 $remainQty，超出计划发货数量")
         }
 
         return tag
     }
 
     /**
-     * 检查条码对应的存货编码是否在调拨指令单明细中
+     * 检查条码对应的存货编码是否在调拨指令单明细中，并校验数量不超过计划调拨数量
      *
      * @param orderNo 调拨指令单号
      * @param tagNo   纸箱条码
@@ -266,10 +296,40 @@ class ProdTagService(
             ?: throw WebException("条码【${tagNo}】不存在")
 
         val details = transferOrderDetailPlusService.listById(transferOrder.id)
-        val matched = details.any { d -> d.inventoryCode != null && d.inventoryCode == tag.inventoryCode }
+        val matchedDetails = details.filter { d -> d.inventoryCode != null && d.inventoryCode == tag.inventoryCode }
 
-        if (!matched) {
+        if (matchedDetails.isEmpty()) {
             throw WebException("【${tagNo}】存货编码【${tag.inventoryCode}】不在调拨指令清单中")
+        }
+
+        // 1. 检查当前条码是否已在此调拨指令单的历史记录中
+        val historyRecords = transferRecordPlusService.listByTransferOrderNo(transferOrder.orderNo)
+        val historyTagNos = historyRecords.mapNotNull { it.tagNo }.filter { it.isNotBlank() }.toSet()
+        if (historyTagNos.contains(tagNo)) {
+            throw WebException("条码【${tagNo}】已在此调拨单中调拨，请勿重复扫描")
+        }
+
+        // 2. 计算该存货编码的历史已调拨总数量
+        val historyProdTags = if (historyTagNos.isNotEmpty()) {
+            prodTagPlusService.listByTagNos(historyTagNos.toList())
+        } else {
+            emptyList()
+        }
+        val historyQty = historyProdTags
+            .filter { it.inventoryCode == tag.inventoryCode }
+            .fold(BigDecimal.ZERO) { acc, t -> acc.add(t.qty ?: BigDecimal.ZERO) }
+
+        // 3. 计算该存货编码在调拨指令单中的计划调拨总数量
+        val planQty = matchedDetails.fold(BigDecimal.ZERO) { acc, d ->
+            acc.add(d.qty ?: BigDecimal.ZERO)
+        }
+
+        // 4. 当前条码数量与超量校验
+        val curQty = tag.qty ?: BigDecimal.ZERO
+        val totalQty = historyQty.add(curQty)
+        if (totalQty > planQty) {
+            val remainQty = planQty.subtract(historyQty).max(BigDecimal.ZERO)
+            throw WebException("存货编码【${tag.inventoryCode}】计划调拨数量为 $planQty，已调拨数量为 $historyQty，当前条码数量为 $curQty，剩余最多可调 $remainQty，超出计划调拨数量")
         }
 
         return tag

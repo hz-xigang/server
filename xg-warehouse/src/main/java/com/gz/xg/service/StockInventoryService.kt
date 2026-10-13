@@ -126,5 +126,16 @@ import org.springframework.stereotype.Service
             .list()
     }
 
+    /**
+     * 根据存货编码模糊查询所有在库条码明细。
+     */
+    fun findTagsByInventoryCode(inventoryCode: String): List<VStockTag> {
+        if (inventoryCode.isBlank()) {
+            return emptyList()
+        }
+        return LambdaQueryChainWrapper(vStockTagMapper)
+            .like(VProdTag::getInventoryCode, inventoryCode.trim())
+            .list()
+    }
 
 }

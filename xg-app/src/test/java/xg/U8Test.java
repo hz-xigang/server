@@ -96,7 +96,7 @@ public class U8Test {
     @Test
     void qrExcelTest() throws Exception {
         //String[] contents = {"1261012019512", "1261012019670", "1261012019850","1261012019926"};
-        String[] contents = {"1261012020048"};
+        String[] contents = {"1261012020048","1261013020120"};
         Workbook workbook = new XSSFWorkbook();
         Sheet sheet = workbook.createSheet("QR");
         sheet.setColumnWidth(0, 24 * 256);
