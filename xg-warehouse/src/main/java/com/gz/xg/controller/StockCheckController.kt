@@ -68,4 +68,24 @@ class StockCheckController(
     ) {
         service.export(id, response)
     }
+
+    /**
+     * 批量软删除盘点记录。
+     */
+    @DeleteMapping("batch")
+    @OpLog(title = "盘点管理", opName = "批量删除盘点记录", businessType = BusinessType.DELETE)
+    fun dropByIds(@RequestBody ids: List<String>): ResponseResult {
+        service.changeDeleteByIds(ids)
+        return success()
+    }
+
+    /**
+     * 单个软删除盘点记录。
+     */
+    @DeleteMapping("{id}")
+    @OpLog(title = "盘点管理", opName = "删除盘点记录", businessType = BusinessType.DELETE)
+    fun dropById(@PathVariable id: String): ResponseResult {
+        service.changeDeleteById(id)
+        return success()
+    }
 }

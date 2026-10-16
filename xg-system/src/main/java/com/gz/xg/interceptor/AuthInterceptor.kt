@@ -20,11 +20,22 @@ class AuthInterceptor(
         }
 
         val authHeader = request.getHeader("Authorization")
-        if (authHeader.isNullOrBlank() || !authHeader.startsWith("Bearer ")) {
-            throw WebException("未登录或token无效")
+        val tokenParam = request.getParameter("token") ?: request.getParameter("Authorization")
+        val token = when {
+            !authHeader.isNullOrBlank() && authHeader.startsWith("Bearer ") -> {
+                authHeader.removePrefix("Bearer ").trim()
+            }
+            !authHeader.isNullOrBlank() -> {
+                authHeader.trim()
+            }
+            !tokenParam.isNullOrBlank() -> {
+                tokenParam.removePrefix("Bearer ").trim()
+            }
+            else -> {
+                throw WebException("未登录或token无效")
+            }
         }
 
-        val token = authHeader.removePrefix("Bearer ").trim()
         if (token.isBlank()) {
             throw WebException("未登录或token无效")
         }

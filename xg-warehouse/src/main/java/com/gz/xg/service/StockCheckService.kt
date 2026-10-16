@@ -24,6 +24,7 @@ import com.gz.xg.util.IdUtil
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
 import java.math.BigDecimal
 import java.net.URLEncoder
@@ -108,6 +109,7 @@ class StockCheckService(
                 this.u8Batch = inventoryBatchMap[tagNo]
                 this.prodOrderId = tagInfo?.prodOrderId
                 this.createTime = now
+                this.deleted = 0
             }
         }
 
@@ -189,7 +191,8 @@ class StockCheckService(
                 tag.inventoryName ?: "",
                 tag.customerCode ?: "",
                 tag.specs ?: "",
-                tag.qty ?: BigDecimal.ZERO
+                tag.qty ?: BigDecimal.ZERO,
+                stockCheck.locCode ?: ""
             )
         }
 
@@ -206,5 +209,34 @@ class StockCheckService(
             out.flush()
         }
         workbook.close()
+    }
+
+    /**
+     * 批量逻辑删除盘点记录及其关联的条码明细。
+     */
+    @Transactional(rollbackFor = [Exception::class])
+    fun changeDeleteByIds(ids: List<String>) {
+        if (ids.isEmpty()) return
+        changeDel(
+            plusService.baseMapper,
+            StockCheck::getDeleted,
+            1
+        ) { `in`(StockCheck::getId, ids) }
+
+        changeDel(
+            stockCheckTagPlusService.baseMapper,
+            StockCheckTag::getDeleted,
+            1
+        ) { `in`(StockCheckTag::getPId, ids) }
+
+        log.info("批量软删除盘点记录及明细成功: ids={}", ids)
+    }
+
+    /**
+     * 单个逻辑删除盘点记录及其关联的条码明细。
+     */
+    @Transactional(rollbackFor = [Exception::class])
+    fun changeDeleteById(id: String) {
+        changeDeleteByIds(listOf(id))
     }
 }
