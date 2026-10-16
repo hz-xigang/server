@@ -22,12 +22,16 @@ class PrepOrderDetailPlusService : MPJBaseServiceImpl<PrepOrderDetailMapper, Pre
      */
     fun listByPIds(pIds: List<String>): List<PrepOrderDetail> {
         if (pIds.isEmpty()) return emptyList()
-        val wrapper = LambdaQueryWrapper<PrepOrderDetail>().`in`(PrepOrderDetail::getOrderId, pIds)
+        val wrapper = LambdaQueryWrapper<PrepOrderDetail>()
+            .`in`(PrepOrderDetail::getOrderId, pIds)
+            .and { it.eq(PrepOrderDetail::getDeleted, 0).or().isNull(PrepOrderDetail::getDeleted) }
         return list(wrapper)
     }
 
     fun listByPId(pId: String): List<PrepOrderDetail> {
-        val wrapper = LambdaQueryWrapper<PrepOrderDetail>().eq(PrepOrderDetail::getOrderId, pId)
+        val wrapper = LambdaQueryWrapper<PrepOrderDetail>()
+            .eq(PrepOrderDetail::getOrderId, pId)
+            .and { it.eq(PrepOrderDetail::getDeleted, 0).or().isNull(PrepOrderDetail::getDeleted) }
         return list(wrapper)
     }
 

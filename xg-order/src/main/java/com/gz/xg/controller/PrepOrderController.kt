@@ -8,12 +8,7 @@ import com.gz.xg.enums.BusinessType
 import com.gz.xg.exception.ResponseResult
 import com.gz.xg.service.PrepOrderDetailService
 import com.gz.xg.service.PrepOrderService
-import org.springframework.web.bind.annotation.GetMapping
-import org.springframework.web.bind.annotation.PostMapping
-import org.springframework.web.bind.annotation.RequestBody
-import org.springframework.web.bind.annotation.RequestMapping
-import org.springframework.web.bind.annotation.RequestParam
-import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.bind.annotation.*
 
 /**
  * @module 备料单
@@ -58,6 +53,20 @@ class PrepOrderController(
     @GetMapping("detail")
     fun listByPId(@RequestParam pId: String): ResponseResult {
         return success(detailService.listByPid(pId))
+    }
+
+    @DeleteMapping("batch")
+    @OpLog(title = "备料单管理", opName = "批量删除备料单", businessType = BusinessType.DELETE)
+    fun dropByIds(@RequestBody ids: List<String>): ResponseResult {
+        service.changeDeleteByIds(ids)
+        return success()
+    }
+
+    @DeleteMapping("{id}")
+    @OpLog(title = "备料单管理", opName = "删除备料单", businessType = BusinessType.DELETE)
+    fun dropById(@PathVariable id: String): ResponseResult {
+        service.changeDeleteById(id)
+        return success()
     }
 
 }

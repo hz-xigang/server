@@ -19,6 +19,7 @@ class PrepOrderPlusService : ServiceImpl<PrepOrderMapper, PrepOrder>(){
         val wrapper = LambdaQueryWrapper<PrepOrder>()
             .orderByDesc(PrepOrder::getId)
             .`in`(PrepOrder::getStatus, listOf(0, 1))
+            .and { it.eq(PrepOrder::getDeleted, 0).or().isNull(PrepOrder::getDeleted) }
 
         return this.list(wrapper)
     }
@@ -27,6 +28,7 @@ class PrepOrderPlusService : ServiceImpl<PrepOrderMapper, PrepOrder>(){
         val wrapper = LambdaQueryWrapper<PrepOrder>()
             .like(PrepOrder::getErpOrderNo, erpOrderNo)
             .`in`(PrepOrder::getStatus, listOf(0, 1))
+            .and { it.eq(PrepOrder::getDeleted, 0).or().isNull(PrepOrder::getDeleted) }
             .orderByDesc(PrepOrder::getId)
         return this.list(wrapper)
     }

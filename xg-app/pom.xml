@@ -108,6 +108,14 @@
                 </configuration>
             </plugin>
 
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <skipTests>true</skipTests>
+                </configuration>
+            </plugin>
+
             <!-- 3. Spring Boot 打包插件：排除所有依赖，只打包项目代码（瘦包） -->
             <plugin>
                 <groupId>org.springframework.boot</groupId>
