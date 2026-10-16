@@ -171,7 +171,7 @@ class StockCheckService(
 
     /**
      * 导出指定盘点记录明细 Excel(供U8核对)。
-     * 表头只需盘点单号、库位、日期；明细列为存货名称、客户编码、规格型号、数量。
+     * 表头为成品仓月盘点表；明细列为：存货编码、存货名称、客户编码、规格型号、数量、库位。
      */
     fun export(id: String, response: HttpServletResponse) {
         if (id.isBlank()) {
@@ -183,11 +183,11 @@ class StockCheckService(
 
         val tags = stockCheckTagPlusService.listByPId(stockCheck.id)
 
-        val dateStr = stockCheck.createTime?.format(DateTimeFormatter.ofPattern("yyyy-MM-dd")) ?: ""
-        val title = "盘点单号: ${stockCheck.receiptNo}    库位: ${stockCheck.locCode}    日期: $dateStr"
+        val title = "成品仓  月盘点表"
 
         val exportList = tags.map { tag ->
             StockCheckExportDto(
+                tag.inventoryCode ?: "",
                 tag.inventoryName ?: "",
                 tag.customerCode ?: "",
                 tag.specs ?: "",
@@ -196,10 +196,10 @@ class StockCheckService(
             )
         }
 
-        val exportParams = ExportParams(title, "盘点明细")
+        val exportParams = ExportParams(title, "成品仓月盘点表")
         val workbook = ExcelExportUtil.exportExcel(exportParams, StockCheckExportDto::class.java, exportList)
 
-        val fileName = URLEncoder.encode("盘点明细_${stockCheck.receiptNo}.xls", StandardCharsets.UTF_8.name())
+        val fileName = URLEncoder.encode("成品仓月盘点表_${stockCheck.receiptNo}.xls", StandardCharsets.UTF_8.name())
         response.characterEncoding = "UTF-8"
         response.setHeader("Content-Type", "application/vnd.ms-excel")
         response.setHeader("Content-Disposition", "attachment;filename=$fileName")

@@ -51,7 +51,7 @@ class StockCheckController(
 
     /**
      * 导出指定盘点记录明细 Excel(供U8核对)。
-     * 表头为盘点单号、库位、日期；明细列为存货名称、客户编码、规格型号、数量。
+     * 表头为成品仓月盘点表；明细列为：存货编码、存货名称、客户编码、规格型号、数量、库位。
      */
     @GetMapping("export/{id}")
     fun export(
