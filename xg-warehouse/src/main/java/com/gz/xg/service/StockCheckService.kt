@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page
 import cn.afterturn.easypoi.excel.ExcelExportUtil
 import cn.afterturn.easypoi.excel.entity.ExportParams
+import cn.afterturn.easypoi.excel.entity.enmus.ExcelType
 import com.gz.xg.UserContext
 import com.gz.xg.base.BaseService
 import com.gz.xg.domain.dto.StockCheckExportDto
@@ -177,31 +178,97 @@ class StockCheckService(
         if (id.isBlank()) {
             throw WebException("请指定盘点单ID或单号")
         }
-        val stockCheck = plusService.getById(id)
-            ?: plusService.getOne(LambdaQueryWrapper<StockCheck>().eq(StockCheck::getReceiptNo, id))
-            ?: throw WebException("未找到对应的盘点记录")
+        exportBatch(listOf(id), response)
+    }
 
-        val tags = stockCheckTagPlusService.listByPId(stockCheck.id)
+    /**
+     * 批量导出多张盘点记录明细 Excel(供U8核对)。
+     * 跨单据按相同的存货编码和客户编码分组汇总数量，并在末尾添加总合计行。
+     */
+    fun exportBatch(ids: List<String>, response: HttpServletResponse) {
+        val cleanIds = ids.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (cleanIds.isEmpty()) {
+            throw WebException("请至少选择一条盘点记录")
+        }
+
+        val stockChecks = plusService.list(
+            LambdaQueryWrapper<StockCheck>()
+                .and { wrapper ->
+                    wrapper.`in`(StockCheck::getId, cleanIds)
+                        .or()
+                        .`in`(StockCheck::getReceiptNo, cleanIds)
+                }
+                .eq(StockCheck::getDeleted, 0)
+        )
+
+        if (stockChecks.isEmpty()) {
+            throw WebException("未找到对应的有效盘点记录")
+        }
+
+        val checkIds = stockChecks.mapNotNull { it.id }
+        val stockCheckMap = stockChecks.associateBy { it.id }
+
+        val tags = stockCheckTagPlusService.list(
+            LambdaQueryWrapper<StockCheckTag>()
+                .`in`(StockCheckTag::getPId, checkIds)
+                .eq(StockCheckTag::getDeleted, 0)
+        )
 
         val title = "成品仓  月盘点表"
 
-        val exportList = tags.map { tag ->
-            StockCheckExportDto(
+        // 1. 按相同的【存货编码、客户编码、库位】分组汇总数量（库位不同的不合并）
+        val grouped = tags.groupBy { tag ->
+            Triple(
                 tag.inventoryCode ?: "",
-                tag.inventoryName ?: "",
                 tag.customerCode ?: "",
-                tag.specs ?: "",
-                tag.qty ?: BigDecimal.ZERO,
-                stockCheck.locCode ?: ""
+                stockCheckMap[tag.pId]?.locCode ?: ""
             )
         }
 
-        val exportParams = ExportParams(title, "成品仓月盘点表")
+        var totalQty = BigDecimal.ZERO
+
+        val exportList = grouped.values.map { groupTags ->
+            val first = groupTags.first()
+            val sumQty = groupTags.fold(BigDecimal.ZERO) { acc, t ->
+                acc.add(t.qty ?: BigDecimal.ZERO)
+            }
+            totalQty = totalQty.add(sumQty)
+            val locCode = stockCheckMap[first.pId]?.locCode ?: ""
+
+            StockCheckExportDto(
+                first.inventoryCode ?: "",
+                first.inventoryName ?: "",
+                first.customerCode ?: "",
+                first.specs ?: "",
+                sumQty,
+                locCode
+            )
+        }.toMutableList()
+
+        // 2. 在末尾追加合计行，数量列下方显示总计
+        exportList.add(
+            StockCheckExportDto(
+                "合计",
+                "",
+                "",
+                "",
+                totalQty,
+                ""
+            )
+        )
+
+        val exportParams = ExportParams(title, "成品仓月盘点表", ExcelType.XSSF)
         val workbook = ExcelExportUtil.exportExcel(exportParams, StockCheckExportDto::class.java, exportList)
 
-        val fileName = URLEncoder.encode("成品仓月盘点表_${stockCheck.receiptNo}.xls", StandardCharsets.UTF_8.name())
+        val rawFileName = if (stockChecks.size == 1) {
+            "成品仓月盘点表_${stockChecks.first().receiptNo}.xlsx"
+        } else {
+            "成品仓月盘点表_共${stockChecks.size}单_${LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))}.xlsx"
+        }
+
+        val fileName = URLEncoder.encode(rawFileName, StandardCharsets.UTF_8.name())
         response.characterEncoding = "UTF-8"
-        response.setHeader("Content-Type", "application/vnd.ms-excel")
+        response.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         response.setHeader("Content-Disposition", "attachment;filename=$fileName")
 
         response.outputStream.use { out ->

@@ -26,7 +26,7 @@ class U8OrderSyncScheduler(
      * 定时同步销售订单和采购订单
      * 每小时的 00 和 30 分执行（异步）
      */
-    //@Scheduled(cron = "0 0,30 * * * ?")
+    @Scheduled(cron = "0 */5 * * * ?")
      fun syncU8Orders() {
         log.info("开始执行 U8 订单同步任务")
 
@@ -43,7 +43,7 @@ class U8OrderSyncScheduler(
      * 定时同步调拨单
      * 每小时的 00, 20, 40 分执行（异步）
      */
-    //@Scheduled(cron = "0 0,20,40 * * * ?")
+    @Scheduled(cron = "0 */5 * * * ?")
     open fun syncU8TransferOrders() {
         log.info("开始执行 U8 调拨单同步任务")
         syncTransferOrdersAsync()
@@ -54,7 +54,7 @@ class U8OrderSyncScheduler(
      * 定时同步发货单
      * 每小时的 00, 20, 40 分执行（异步）
      */
-    //@Scheduled(cron = "0 0,20,40 * * * ?")
+    @Scheduled(cron = "0 */5 * * * ?")
     open fun syncU8ShipOrders() {
         log.info("开始执行 U8 发货单同步任务")
         syncShipOrdersAsync()
@@ -65,7 +65,7 @@ class U8OrderSyncScheduler(
      * 定时同步生产订单
      * 每小时的 00, 20, 40 分执行（异步）
      */
-    //@Scheduled(cron = "0 0,30,40 * * * ?")
+    @Scheduled(cron = "0 */5 * * * ?")
      fun syncU8MomOrders() {
         log.info("开始执行 U8 生产订单同步任务")
         syncMomOrdersAsync()

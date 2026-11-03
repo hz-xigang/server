@@ -70,6 +70,18 @@ class StockCheckController(
     }
 
     /**
+     * 批量导出多张盘点记录明细 Excel(供U8核对)。
+     * 采用 POST Body 传递 ID 列表，彻底避免 URL 超长限制。
+     */
+    @PostMapping("export/batch")
+    fun exportBatch(
+        @RequestBody ids: List<String>,
+        response: HttpServletResponse
+    ) {
+        service.exportBatch(ids, response)
+    }
+
+    /**
      * 批量软删除盘点记录。
      */
     @DeleteMapping("batch")

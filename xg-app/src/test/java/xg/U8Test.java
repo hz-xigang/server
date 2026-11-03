@@ -1,13 +1,16 @@
 package xg;
 
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.google.gson.Gson;
 import com.gz.xg.XgApplication;
+import com.gz.xg.domain.entity.LocArchive;
 import com.gz.xg.domain.enums.SequenceType;
 import com.gz.xg.mapper.SysRightMapper;
 import com.gz.xg.service.ProdOrderSyncService;
 import com.gz.xg.service.ShipOrderSyncService;
 import com.gz.xg.service.SysSequenceService;
 import com.gz.xg.service.TransferOrderSyncService;
+import com.gz.xg.service.plus.LocArchivePlusService;
 import com.gz.xg.u8.dto.*;
 import com.gz.xg.u8.service.U8MomOrderService;
 import com.gz.xg.u8.service.U8PurchaseOrderService;
@@ -32,6 +35,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -67,7 +71,7 @@ public class U8Test {
         //U8Response<U8PurchaseOrderMain> response = purchaseOrderService.queryPurchaseOrderMain("108");
         /*List<U8PurchaseOrderMain> data = response.getData();
         System.out.println(new Gson().toJson(data));*/
-        //prodOrderSyncService.syncMomOrders("108");
+        prodOrderSyncService.syncMomOrders("108");
         prodOrderSyncService.syncSalesOrders("108");
         //transferOrderSyncService.syncTransferOrders("108");
         //shipOrderSyncService.syncShipOrders("108");
@@ -95,8 +99,8 @@ public class U8Test {
 
     @Test
     void qrExcelTest() throws Exception {
-        //String[] contents = {"1261012019512", "1261012019670", "1261012019850","1261012019926"};
-        String[] contents = {"1261012020048","1261013020120"};
+        //String[] contents = {"1261023000467", "1261023000211", "1261023000351"};
+        String[] contents = {"32611030049"};
         Workbook workbook = new XSSFWorkbook();
         Sheet sheet = workbook.createSheet("QR");
         sheet.setColumnWidth(0, 24 * 256);
@@ -118,7 +122,7 @@ public class U8Test {
             anchor.setRow2(rowIndex + 1);
             drawing.createPicture(anchor, pictureIdx);
         }
-        File file = new File("target/qr-codes1.xlsx");
+        File file = new File("target/qr-codes.xlsx");
         file.getParentFile().mkdirs();
         try (FileOutputStream fos = new FileOutputStream(file)) {
             workbook.write(fos);
@@ -133,10 +137,36 @@ public class U8Test {
     @Resource
     private SysRightMapper sysRightMapper;
 
+    @Resource
+    private LocArchivePlusService  locArchivePlusService;
+
     @Test
     void tt() {
-
+        int row = 1;
+        int col = 4;
+        List<LocArchive> archives = new ArrayList<>();
+        for (int i = 1; i <= row; i++) {
+            for (int j = 3; j <= col ; j++) {
+                LocArchive archive = new LocArchive();
+                archive.setId(IdUtil.INSTANCE.generateId());
+                archive.setLocCode("2-1*"+j);
+                archive.setLocType("国内02");
+                //archives.add(archive);
+                locArchivePlusService.save(archive);
+            }
+        }
+        //locArchivePlusService.saveBatch(archives);
+        System.err.println("插入成功");
     }
 
+    public static void main(String[] args) {
+        ArrayList<String> list = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            list.add("\"2026-0"+i+"\"");
+        }
+
+        System.err.println( String.join(",", list));
+
+    }
 
 }
