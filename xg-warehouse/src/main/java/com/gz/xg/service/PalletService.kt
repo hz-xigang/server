@@ -49,10 +49,41 @@ class PalletService(
            // 1. 解析和校验标签
            val resolved = billTagResolver.resolve(tagNos)
 
-           // 2. 检查是否已打包
+           // 2. 检查并处理换托：若有已打托条码，自动从老托盘解绑并重算老托盘
            val occupied = palletTagPlusService.listByTagNos(resolved.tagNos)
            if (occupied.isNotEmpty()) {
-               throw WebException("【${occupied.joinToString(",") { it.tagNo }}】已打包")
+               val oldPalletIds = occupied.map { it.pId }.distinct()
+               // 2.1 软删除待转移标签在老托盘中的关联记录
+               val transferTagNos = occupied.map { it.tagNo }
+               LambdaUpdateChainWrapper(palletTagPlusService.baseMapper)
+                   .set(PalletTag::getDeleted, 1)
+                   .eq(PalletTag::getDeleted, 0)
+                   .`in`(PalletTag::getTagNo, transferTagNos)
+                   .update()
+
+               // 2.2 重新核算受影响的老托盘，空托则软删除
+               val oldPallets = palletPlusService.listByIds(oldPalletIds)
+               for (oldPallet in oldPallets) {
+                   if (oldPallet.deleted != null && oldPallet.deleted != 0) continue
+                   val remainingTags = palletTagPlusService.listByPId(oldPallet.id)
+                   if (remainingTags.isEmpty()) {
+                       // 老托盘已无有效标签 -> 软删除老托盘
+                       LambdaUpdateChainWrapper(palletPlusService.baseMapper)
+                           .set(Pallet::getDeleted, 1)
+                           .eq(Pallet::getId, oldPallet.id)
+                           .update()
+                       log.info("换托联动：原托盘【{}】已无剩余标签，已自动软删除作废", oldPallet.palletNo)
+                   } else {
+                       // 重新计算老托盘汇总数据
+                       val remainingTagNos = remainingTags.map { it.tagNo }
+                       val oldResolved = billTagResolver.resolve(remainingTagNos)
+                       oldPallet.qty = oldResolved.total.qty
+                       oldPallet.grossWeight = oldResolved.total.grossWeight
+                       oldPallet.netWeight = oldResolved.total.netWeight
+                       palletPlusService.updateById(oldPallet)
+                       log.info("换托联动：原托盘【{}】剩余{}箱，已重新核算重量及件数", oldPallet.palletNo, remainingTagNos.size)
+                   }
+               }
            }
 
            // 3. 构建托盘主表
