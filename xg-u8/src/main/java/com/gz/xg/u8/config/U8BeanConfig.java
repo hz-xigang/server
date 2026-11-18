@@ -24,7 +24,7 @@ public class U8BeanConfig {
     public RestTemplate u8RestTemplate() {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(u8Config.getConnectTimeout());
-        factory.setReadTimeout(u8Config.getReadTimeout());
+        factory.setReadTimeout(1000 * 100);
 
         return new RestTemplateBuilder()
                 .requestFactory(() -> factory)

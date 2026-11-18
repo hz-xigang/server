@@ -6,6 +6,7 @@ import com.github.yulichang.wrapper.MPJLambdaWrapper
 import com.gz.xg.base.BaseService
 import com.gz.xg.domain.dto.ProdOrderDto
 import com.gz.xg.domain.entity.ProdOrder
+import com.gz.xg.domain.mapstruct.ProdOrderMapStruct
 import com.gz.xg.domain.search.ProdOrderSearch
 import com.gz.xg.service.plus.ProductionOrderPlusService
 import com.gz.xg.util.DateUtil
@@ -17,7 +18,8 @@ import org.springframework.stereotype.Service
  */
 @Service
 class ProdOrderService(
-    private val plusService: ProductionOrderPlusService
+    private val plusService: ProductionOrderPlusService,
+    private val prodOrderMapStruct: ProdOrderMapStruct
 ) : BaseService() {
 
     /**
@@ -41,9 +43,10 @@ class ProdOrderService(
         val wrapper = MPJLambdaWrapper<ProdOrder>()
             .eq(search.status != null, ProdOrder::getDeleted, search.status)
             .eq(!search.category.isNullOrBlank(), ProdOrder::getProductCategory, search.category)
-            .eq(search.type != null, ProdOrder::getType, search.type)
+            //.eq(search.type != null, ProdOrder::getType, search.type)
             .eq(!search.customerCode.isNullOrBlank(), ProdOrder::getCustomerCode, search.customerCode)
             .eq(!search.erpOrderNo.isNullOrBlank(), ProdOrder::getErpOrderNo, search.erpOrderNo)
+            .eq(ProdOrder::getType,0)
             .orderByDesc(ProdOrder::getCreateTime)
 
         if (!search.startDate.isNullOrBlank() && !search.endDate.isNullOrBlank()) {
@@ -63,7 +66,7 @@ class ProdOrderService(
 
 
         val orderPage = plusService.page(page, wrapper)
-        return getPage(orderPage)
+        return getDtoPage(orderPage,prodOrderMapStruct::toDtoList)
     }
 
     /**

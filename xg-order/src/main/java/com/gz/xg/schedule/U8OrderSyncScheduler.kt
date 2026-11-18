@@ -31,7 +31,7 @@ class U8OrderSyncScheduler(
         log.info("开始执行 U8 订单同步任务")
 
         // 异步同步销售订单
-        //syncSalesOrdersAsync()
+        syncSalesOrdersAsync()
 
         // 异步同步采购订单
         syncPurchaseOrdersAsync()

@@ -133,6 +133,8 @@ class SysRightService(
             LambdaQueryWrapper<SysRight>()
                 .eq(SysRight::getDeleted, 0)
                 .eq(SysRight::getType, 1)
+                .orderByAsc(SysRight::getParentId)
+                .orderByAsc(SysRight::getSortNo)
         )
 
         val granted: List<SysRight> = allMenus.filter { rightIds.contains(it.id) }

@@ -101,6 +101,7 @@ class LocArchiveService(
             .select(LocArchive::getId, LocArchive::getLocCode)
             .eq(LocArchive::getDeleted, 0)
             .orderByDesc(LocArchive::getId)
+
         val list = plusService.list(wrapper)
         return locArchiveMapStruct.toDtoList(list)
     }

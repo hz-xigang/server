@@ -1,7 +1,9 @@
 package com.gz.xg.service
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper
 import com.baomidou.mybatisplus.extension.conditions.query.LambdaQueryChainWrapper
 import com.baomidou.mybatisplus.extension.conditions.update.LambdaUpdateChainWrapper
+import com.github.yulichang.wrapper.MPJLambdaWrapper
 import com.gz.xg.base.BaseService
 import com.gz.xg.domain.entity.LocArchive
 import com.gz.xg.domain.entity.StockInventory
@@ -90,9 +92,12 @@ import org.springframework.stereotype.Service
     }
 
     fun inventorySummary() : List<VLocInventorySummary>{
-        return  LambdaQueryChainWrapper(vLocInventorySummaryMapper)
-            .orderByAsc(VLocInventorySummary::getId)
-            .list()
+
+        val qw = MPJLambdaWrapper<VLocInventorySummary>()
+            .orderByAsc(VLocInventorySummary::getLocType)
+            .orderByAsc("dbo.fn_NaturalSortKey(locCode)")
+
+        return vLocInventorySummaryMapper.selectList(qw)
     }
 
     fun findTagByLocId(locId : String) : List<VStockTag>{
