@@ -188,6 +188,7 @@ class ProdTagService(
         data["存货编码"] = prodOrder.inventoryCode ?: ""
         data["日期"] = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))
         data["生产单号"] = prodTag.tagNo ?: ""
+        data["料号"] = prodOrder.custMaterialNo ?: "P7"
         return data
     }
 

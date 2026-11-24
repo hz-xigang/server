@@ -17,10 +17,15 @@ public class ProdTagReport {
 
     public static final String[] LABELS = {
         "{{客户编号}}", "{{工单号}}", "{{客户订单号}}", "{{产品类别}}", "{{规格型号}}",
-        "{{数量}}", "{{毛重}}", "{{净重}}", "{{存货编码}}", "{{日期}}", "生产批号:{{生产单号}}"
+        "{{数量}}", "{{毛重}}", "{{净重}}", "{{存货编码}}", "{{日期}}", "{{生产单号}}","{{料号}}"
     };
 
     public byte[] generate(String templatePath, Map<String, Object> data) throws Exception {
+
+        for (Map.Entry<String, Object> entry : data.entrySet()) {
+            System.err.println(entry.getKey() + " : " + entry.getValue());
+        }
+
         if (!new File(templatePath).exists()) {
             throw new WebException("模板文件不存在: " + templatePath);
         }
