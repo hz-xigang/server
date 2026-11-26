@@ -165,7 +165,7 @@ class U8StockMoveSyncService(
                     packingMethod = order?.packingRequirement
                     specWidth = order?.specWidth?.takeIf { it.isNotBlank() } ?: "0"
                     batchNo = originStock?.u8Batch ?: order?.prodNo
-                    rowMemo = tagGroup.joinToString(",") { it.tagNo }
+                    rowMemo = "共 ${tagGroup.size} 箱"
                 }
             }
 
@@ -241,8 +241,7 @@ class U8StockMoveSyncService(
                     packingMethod = order?.packingRequirement
                     specWidth = order?.specWidth
                     batchNo = originStock?.u8Batch ?: order?.prodNo
-                    rowMemo = tagGroup.joinToString(",") { it.tagNo }
-                }
+                    rowMemo = "共 ${tagGroup.size} 箱"                }
             }
 
             val u8Request = U8StockMoveRequest().apply {

@@ -31,7 +31,7 @@ open class U8StockMoveService(
         caccId: String? = null
     ): U8Response<Any> {
         val pushRequest = U8StockMovePushRequest().apply {
-            this.caccId = caccId ?: u8Config.caccId
+            this.caccId =  u8Config.caccId
             this.data = requestList
         }
         return callU8Api("UAP_AdjustPVouch_input", pushRequest, object : TypeToken<U8Response<Any>>() {})

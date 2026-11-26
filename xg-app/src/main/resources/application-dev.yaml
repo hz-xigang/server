@@ -18,3 +18,4 @@ mybatis-plus:
 
 static:
   base: D://code//upload//xg//
+  web: D://code//JavaScript//vue//hz-xg-web//dist

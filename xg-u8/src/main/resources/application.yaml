@@ -4,7 +4,7 @@ u8:
   url: http://119.29.241.24:8052/U8_API/
 
   # 账套编号（默认）
-  cacc-id: 001
+  cacc-id: 108
 
   # 连接超时时间（毫秒）
   connect-timeout: 5000

@@ -25,6 +25,8 @@ class StaticYmlConfig {
      */
     var base: String? = null
 
+    var web: String? = null
+
 
 
     /**
@@ -35,6 +37,8 @@ class StaticYmlConfig {
     fun fullTemplate(): String {
         return base!! + template!!
     }
+
+
 
     /**
      * 获取临时目录完整路径。

@@ -25,6 +25,8 @@ public class StaticResourceConfig implements WebMvcConfigurer {
         registry.addResourceHandler("/static/**")
                 .addResourceLocations("file:"+ staticYmlConfig.getBase());
 
+        registry.addResourceHandler("/web/**")
+                .addResourceLocations("file:"+ staticYmlConfig.getWeb());
     }
 
 }

@@ -45,6 +45,7 @@ abstract class U8BaseService(
             u8Config.url + apiPath
         }
 
+
         log.info("调用用友接口，URL: {}, 请求参数: {}", url, gson.toJson(request))
 
         try {

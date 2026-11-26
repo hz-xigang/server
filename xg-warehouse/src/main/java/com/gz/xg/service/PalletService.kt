@@ -136,6 +136,65 @@ class PalletService(
     }
 
     /**
+     * 向已有托盘追加纸箱标签。已属于任一有效托盘的条码不允许重复加入。
+     */
+    fun appendTags(palletNo: String, tagNos: List<String>) {
+        val definition = DefaultTransactionDefinition()
+        definition.propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRED
+        val status = pmt.getTransaction(definition)
+
+        try {
+            val pallet = palletPlusService.getOne(
+                QueryWrapper<Pallet>()
+                    .eq("palletNo", palletNo)
+                    .eq("deleted", 0)
+            ) ?: throw WebException("【$palletNo】该托盘不存在")
+
+            val resolvedNewTags = billTagResolver.resolve(tagNos)
+            val occupied = palletTagPlusService.listByTagNos(resolvedNewTags.tagNos)
+            if (occupied.isNotEmpty()) {
+                val duplicatesInPallet = occupied.filter { it.pId == pallet.id }.map { it.tagNo }
+                val occupiedElsewhere = occupied.filter { it.pId != pallet.id }.map { it.tagNo }
+                val messages = mutableListOf<String>()
+                if (duplicatesInPallet.isNotEmpty()) {
+                    messages += "【${duplicatesInPallet.joinToString(",")}】已在托盘【$palletNo】中"
+                }
+                if (occupiedElsewhere.isNotEmpty()) {
+                    messages += "【${occupiedElsewhere.joinToString(",")}】已属于其他有效托盘，请先拆托"
+                }
+                throw WebException(messages.joinToString("；"))
+            }
+
+            val currentTagNos = palletTagPlusService.listByPId(pallet.id).map { it.tagNo }
+            val resolvedAllTags = billTagResolver.resolve(currentTagNos + resolvedNewTags.tagNos)
+            val newAssociations = resolvedNewTags.tagNos.map { tagNo ->
+                PalletTag().apply {
+                    pId = pallet.id
+                    this.tagNo = tagNo
+                    deleted = 0
+                }
+            }
+
+            palletTagPlusService.saveBatch(newAssociations)
+            pallet.qty = resolvedAllTags.total.qty
+            pallet.grossWeight = resolvedAllTags.total.grossWeight
+            pallet.netWeight = resolvedAllTags.total.netWeight
+            palletPlusService.updateById(pallet)
+
+            pmt.commit(status)
+            log.info(
+                "托盘加托完成: palletNo={}, 新增标签数量={}, 总标签数量={}",
+                palletNo,
+                newAssociations.size,
+                resolvedAllTags.tagNos.size
+            )
+        } catch (e: Exception) {
+            pmt.rollback(status)
+            throw WebException(e.message ?: "托盘加托失败", e)
+        }
+    }
+
+    /**
      * 拆托：从托盘中移除指定纸箱标签。
      *
      * 1. 校验托盘存在

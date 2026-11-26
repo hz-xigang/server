@@ -27,7 +27,7 @@ open class U8DispatchListService(
      */
     open fun queryDispatchList(caccId: String? = null): U8Response<U8DispatchListMain> {
         val request = U8DispatchListQueryRequest().apply {
-            this.caccId = caccId ?: u8Config.caccId
+            this.caccId = u8Config.caccId
         }
         return callU8Api("UAP_dispatchlist_query", request, object : TypeToken<U8Response<U8DispatchListMain>>() {})
     }

@@ -160,8 +160,7 @@ class U8StockInSyncService(
                     purchaseOrderDetailId = prodOrder.erpOrderId ?: ""
                     invPosition = locArchive.locCode
                     batchNo = u8BatchByTagNo[firstTag.tagNo] ?: ""
-                    rowMemo = tagGroup.joinToString(",") { it.tagNo }
-                }
+                    rowMemo = "共 ${tagGroup.size} 箱"                }
             }
 
             val u8Request = U8PurchaseStockInRequest().apply {
@@ -229,8 +228,7 @@ class U8StockInSyncService(
                     batchNo = u8BatchByTagNo[firstTag.tagNo] ?: ""
                     packingMethod = resolveSalesPacking(attrOrder, firstTag, salesPackingCache)
                     specWidth = attrOrder.specWidth?.takeIf { it.isNotBlank() } ?: "0"
-                    rowMemo = tagGroup.joinToString(",") { it.tagNo }
-                }
+                    rowMemo = "共 ${tagGroup.size} 箱"                }
             }
 
             val u8Request = U8MomStockInRequest().apply {

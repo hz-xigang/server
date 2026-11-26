@@ -124,7 +124,7 @@ class U8SalesStockOutSyncService(
                     quantity = totalQty
                     this.invPosition = invPosition
                     this.batchNo = batchNo
-                    rowMemo = tagGroup.joinToString(",") { it.tagNo }
+                    rowMemo = "共 ${tagGroup.size} 箱"
                     salesOrderDetailId = orderDetail?.m5 ?: ""
                 }
             }
