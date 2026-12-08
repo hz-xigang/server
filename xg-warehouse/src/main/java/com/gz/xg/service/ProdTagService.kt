@@ -78,6 +78,8 @@ class ProdTagService(
         // 1. 在事务外一次性申请批量流水号（内部基于 CAS 乐观锁 + 重试保证高并发不冲突，且不占用长事务锁）
         val tagNos = sysSequenceService.generateCartons(printCount)
 
+        val effectiveTempId = dto.tempId?.takeIf { it.isNotBlank() } ?: prodOrder.tempId
+
         val def = DefaultTransactionDefinition().apply {
             propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRED
         }
@@ -104,7 +106,7 @@ class ProdTagService(
                     id = IdUtil.generateId()
                     no = tagNo
                     type = 1
-                    tempId = prodOrder.tempId
+                    tempId = effectiveTempId
                     userId = userInfo.userId
                     username = userInfo.username
                     realName = userInfo.realName
@@ -125,11 +127,11 @@ class ProdTagService(
             throw if (e is WebException) e else WebException("生成纸箱标签失败: ${e.message}", e)
         }
 
-        if (prodOrder.tempId != null) {
+        if (effectiveTempId != null) {
             return if (printCount == 1) {
-                generateExcel(prodTagList[0], prodOrder)
+                generateExcel(prodTagList[0], prodOrder, effectiveTempId)
             } else {
-                generateBatchExcel(prodTagList, prodOrder)
+                generateBatchExcel(prodTagList, prodOrder, effectiveTempId)
             }
         }
 
@@ -139,8 +141,8 @@ class ProdTagService(
     /**
      * 批量生成标签多页 PDF。
      */
-    private fun generateBatchExcel(prodTags: List<ProdTag>, prodOrder: ProdOrder): ByteArray {
-        val fileTemp = fileTempPlusService.byId(prodOrder.tempId)
+    private fun generateBatchExcel(prodTags: List<ProdTag>, prodOrder: ProdOrder, tempId: String): ByteArray {
+        val fileTemp = fileTempPlusService.byId(tempId)
 
         if (fileTemp?.path.isNullTransOrBlank()) {
             throw WebException("打印模板文件未上传")
@@ -156,8 +158,8 @@ class ProdTagService(
      * 生成标签 PDF。
      * 流程：获取 tempId → 查询模板 path → 拼接完整路径 → 生成 PDF
      */
-    private fun generateExcel(prodTag: ProdTag, prodOrder: ProdOrder): ByteArray {
-        val fileTemp = fileTempPlusService.byId(prodOrder.tempId)
+    private fun generateExcel(prodTag: ProdTag, prodOrder: ProdOrder, tempId: String): ByteArray {
+        val fileTemp = fileTempPlusService.byId(tempId)
 
         if (fileTemp?.path.isNullTransOrBlank()) {
             throw WebException("打印模板文件未上传")
@@ -196,7 +198,14 @@ class ProdTagService(
      * 按生产单号查询标签视图列表。
      */
     fun listByProdNo(search: ProdTagSearch): List<VProdTag> {
-        return prodTagPlusService.listVo(search)
+        val list = prodTagPlusService.listVo(search)
+        val orderIds = list.mapNotNull { it.prodOrderId }.distinct()
+        if (orderIds.isNotEmpty()) {
+            val orderTempMap = productionOrderPlusService.listByIds(orderIds)
+                .associate { it.id to it.tempId }
+            list.forEach { it.tempId = orderTempMap[it.prodOrderId] }
+        }
+        return list
     }
 
     /**
@@ -395,7 +404,7 @@ class ProdTagService(
      * @param tagId 标签主键 ID
      * @return PDF 字节数组
      */
-    fun reprint(tagId: String): ByteArray? {
+    fun reprint(tagId: String, tempId: String? = null): ByteArray? {
         val vProdTag = prodTagPlusService.findById(tagId)
             ?: throw WebException("标签不存在")
         if (vProdTag.deleted != null && vProdTag.deleted != 0) {
@@ -404,8 +413,9 @@ class ProdTagService(
 
         val prodOrder = productionOrderPlusService.findById(vProdTag.prodOrderId)
             ?: throw WebException("关联的生产单不存在")
-        if (prodOrder.tempId == null) {
-            throw WebException("该生产单未绑定打印模板")
+        val effectiveTempId = tempId?.takeIf { it.isNotBlank() } ?: prodOrder.tempId
+        if (effectiveTempId == null) {
+            throw WebException("该生产单未绑定打印模板且未指定模板")
         }
 
         val prodTag = prodTagPlusService.getById(tagId)
@@ -416,17 +426,17 @@ class ProdTagService(
             id = IdUtil.generateId()
             no = vProdTag.tagNo
             type = 1
-            tempId = prodOrder.tempId
+            this.tempId = effectiveTempId
             userId = userInfo.userId
             username = userInfo.username
             realName = userInfo.realName
         }
         printLogMapper.insert(printLog)
 
-        log.info("补打纸箱标签: tagNo={}, prodNo={}, userId={}", vProdTag.tagNo, prodOrder.prodNo, userInfo.userId)
+        log.info("补打纸箱标签: tagNo={}, prodNo={}, tempId={}, userId={}", vProdTag.tagNo, prodOrder.prodNo, effectiveTempId, userInfo.userId)
 
         return try {
-            generateExcel(prodTag, prodOrder)
+            generateExcel(prodTag, prodOrder, effectiveTempId)
         } catch (e: Exception) {
             throw WebException(e.message)
         }

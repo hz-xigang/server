@@ -90,8 +90,8 @@ class FileTempService(
     /**
      * 查询可选文件模板列表，通常用于下拉框场景。
      */
-    fun list(): List<FileTempDto> {
-        val list = plusService.listForSelect()
+    fun list(type: Int? = null): List<FileTempDto> {
+        val list = plusService.listForSelect(type)
         return fileTempMapStruct.toDtoList(list)
     }
 

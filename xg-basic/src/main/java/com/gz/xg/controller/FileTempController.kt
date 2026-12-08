@@ -52,8 +52,8 @@ class FileTempController(
     }
 
     @GetMapping("")
-    fun list(): ResponseResult {
-        return success(service.list())
+    fun list(@RequestParam(required = false) type: Int?): ResponseResult {
+        return success(service.list(type))
     }
 
     @PostMapping("{id}/upload")

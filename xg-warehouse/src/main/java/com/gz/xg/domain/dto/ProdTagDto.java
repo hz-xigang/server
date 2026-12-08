@@ -88,4 +88,9 @@ public class ProdTagDto {
     private String userId;
 
     private String realName;
+
+    /**
+     * 前端指定的打印模板 ID（为空时回退至生产单自带模板）
+     */
+    private String tempId;
 }

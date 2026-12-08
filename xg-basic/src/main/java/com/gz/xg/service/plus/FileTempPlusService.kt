@@ -41,10 +41,19 @@ class FileTempPlusService : ServiceImpl<FileTempMapper, FileTemp>() {
     /**
      * 查询可选模板列表（用于下拉框）。
      */
-    fun listForSelect(): List<FileTemp> {
+    fun listForSelect(type: Int? = null): List<FileTemp> {
         val wrapper = MPJLambdaWrapper<FileTemp>()
-            .select(FileTemp::getId, FileTemp::getName, FileTemp::getType)
+            .select(
+                FileTemp::getId,
+                FileTemp::getName,
+                FileTemp::getType,
+                FileTemp::getWidth,
+                FileTemp::getHeight,
+                FileTemp::getIsDefault
+            )
+            .eq(type != null, FileTemp::getType, type)
             .eq(FileTemp::getDeleted, 0)
+            .orderByDesc(FileTemp::getIsDefault)
             .orderByDesc(FileTemp::getId)
         return list(wrapper)
     }

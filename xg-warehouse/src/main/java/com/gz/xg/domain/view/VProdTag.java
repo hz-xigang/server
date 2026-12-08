@@ -1,5 +1,6 @@
 package com.gz.xg.domain.view;
 
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Data;
@@ -46,5 +47,11 @@ public class VProdTag {
     private Integer deleted;
 
     private String realName;
+
+    /**
+     * 关联生产单自带的打印模板 ID
+     */
+    @TableField(exist = false)
+    private String tempId;
 
 }

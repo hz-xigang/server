@@ -40,4 +40,9 @@ public class FileTempDto {
     private String userId;
 
     private String realName;
+
+    /**
+     * 默认模板
+     */
+    private Boolean isDefault;
 }

@@ -134,8 +134,11 @@ import java.time.format.DateTimeFormatter
 
     @OpLog(title = "标签管理", opName = "补打纸箱标签", businessType = BusinessType.OTHER)
     @GetMapping("/reprint/{id}")
-    fun reprint(@PathVariable id: String): Any {
-        val pdfBytes = prodTagService.reprint(id)
+    fun reprint(
+        @PathVariable id: String,
+        @RequestParam(value = "tempId", required = false) tempId: String?
+    ): Any {
+        val pdfBytes = prodTagService.reprint(id, tempId)
 
         return if (pdfBytes != null) {
             val fileName = "prodTag_reprint_${LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))}.pdf"
