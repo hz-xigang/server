@@ -24,4 +24,34 @@ interface StockInventoryMapper : BaseMapper<StockInventory> {
         @Param("warehouseCode") warehouseCode: String
     ): BigDecimal?
 
+    @Select("""
+        SELECT SUM
+            ( si.qty ) AS qty,
+            pt.inventoryCode,
+            pt.inventoryName ,
+            pt.spec 
+        FROM
+            StockInventory AS si
+            LEFT JOIN v_prodTag AS pt ON si.tagNo = pt.tagNo 
+        WHERE
+            si.deleted = 0 
+            AND si.locId = #{locId} 
+        GROUP BY
+            pt.inventoryCode,
+            pt.inventoryName ,
+            pt.spec 
+        UNION
+        SELECT
+            qty,
+            inventoryCode,
+            inventoryName,
+            '' AS spec 
+        FROM
+            U8Stock 
+        WHERE
+            deleted = 0 
+            AND locId = #{locId}
+    """)
+    fun findByLocIdWithU8(@Param("locId") locId : String) : List<Map<String, Any>>
+
 }

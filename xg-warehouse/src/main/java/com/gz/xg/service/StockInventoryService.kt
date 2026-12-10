@@ -105,6 +105,9 @@ import org.springframework.stereotype.Service
             .eq(VStockTag::getLocId,locId)
             .list()
     }
+    fun findByLocId(locId : String) : List<Map<String, Any>>{
+        return plusService.baseMapper.findByLocIdWithU8(locId)
+    }
 
     /**
      * 根据扫描的纸箱标签号，查询相同存货编码的所有在库条码明细。

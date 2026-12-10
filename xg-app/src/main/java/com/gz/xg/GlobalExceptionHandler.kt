@@ -57,7 +57,7 @@ open class GlobalExceptionHandler {
             else ->
                 "请求参数无法解析"
         }
-        e.printStackTrace()
+        LOGGER.error("请求参数解析异常: {}", msg, e)
         return ResponseResult.fail( msg, 10003)
     }
 
@@ -79,9 +79,7 @@ open class GlobalExceptionHandler {
      */
     @ExceptionHandler(Exception::class)
     fun finalException(e: Exception): ResponseResult {
-        LOGGER.error("exception type==={}", e.javaClass)
-        //logSysExceptionMsg(e)
-        e.printStackTrace()
+        LOGGER.error("exception type==={}", e.javaClass, e)
         return ResponseResult.fail(e)
     }
 

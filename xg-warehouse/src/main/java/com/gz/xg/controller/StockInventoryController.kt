@@ -23,6 +23,11 @@ class StockInventoryController(
         return success(service.inventorySummary())
     }
 
+    @GetMapping("{locId}")
+    fun findByLocId(@PathVariable locId: String) : ResponseResult{
+        return success(service.findByLocId(locId))
+    }
+
     @GetMapping("tags/{locId}")
     fun findTagByLocId(@PathVariable locId: String) : ResponseResult{
         return success(service.findTagByLocId(locId))
