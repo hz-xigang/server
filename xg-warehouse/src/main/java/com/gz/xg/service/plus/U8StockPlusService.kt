@@ -31,7 +31,7 @@ class U8StockPlusService : ServiceImpl<U8StockMapper, U8Stock>() {
         val normalizedErpOrderNo = erpOrderNo?.trim()?.takeIf { it.isNotBlank() }
         val normalizedLocId = locId?.trim()?.takeIf { it.isNotBlank() }
         val wrapper = LambdaQueryWrapper<U8Stock>()
-            .eq(normalizedErpOrderNo != null, U8Stock::getErpOrderNo, normalizedErpOrderNo)
+            .likeLeft(normalizedErpOrderNo != null, U8Stock::getErpOrderNo, normalizedErpOrderNo)
             .eq(normalizedLocId != null, U8Stock::getLocId, normalizedLocId)
             .and { it.eq(U8Stock::getDeleted, false).or().isNull(U8Stock::getDeleted) }
             .orderByAsc(U8Stock::getInventoryCode)

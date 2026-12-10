@@ -12,5 +12,6 @@ enum class SequenceType(
     PREP_MATERIAL(6,"Perp Material"),
     STOCK_OUT(7,"Stock OUT"),
     STOCK_CHECK(8, "Stock Check"),
+    U8_STOCK_TAG(9, "U8 Stock Tag"),
 
 }

@@ -69,6 +69,15 @@ import kotlin.random.Random
     fun generateStockCheck() = generateByDate(SequenceType.STOCK_CHECK, "yyyyMMdd")
 
     /**
+     * 生成 U8 打标流水号（4 + yyMMdd + 4位流水 + 2位随机数）。
+     */
+    fun generateU8StockTag(): String {
+        val prefix = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyMMdd"))
+        val seq = generateSequence(SequenceType.U8_STOCK_TAG, prefix)
+        return seq + Random.nextInt(0, 100).toString().padStart(2, '0')
+    }
+
+    /**
      * 生成单个流水号。
      */
     fun generateSequence(sequenceType: SequenceType, value: String): String {
