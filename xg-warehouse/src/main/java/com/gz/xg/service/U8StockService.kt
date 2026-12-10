@@ -3,6 +3,7 @@ package com.gz.xg.service
 import cn.afterturn.easypoi.excel.ExcelImportUtil
 import cn.afterturn.easypoi.excel.entity.ImportParams
 import com.gz.xg.base.BaseService
+import com.gz.xg.domain.dto.U8StockDto
 import com.gz.xg.domain.dto.U8StockExcelDto
 import com.gz.xg.domain.entity.U8Stock
 import com.gz.xg.domain.mapstruct.U8StockMapStruct
@@ -184,6 +185,14 @@ class U8StockService(
             "insertedCount" to toInsert.size,
             "updatedCount" to toUpdate.size
         )
+    }
+
+    /**
+     * 按 ERP 单号和库位 ID（均可为空）查询用友旧库存列表。
+     */
+    fun list(erpOrderNo: String? = null, locId: String? = null): List<U8StockDto> {
+        val entities = plusService.listByErpOrderNoAndLocId(erpOrderNo, locId)
+        return mapStruct.toDtoList(entities)
     }
 
     /**

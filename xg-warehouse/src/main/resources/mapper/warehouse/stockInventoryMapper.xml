@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.gz.xg.mapper.StockInventoryMapper">
+
+    <select id="sumQtyByProdOrderIdAndWarehouse" resultType="java.math.BigDecimal">
+        SELECT COALESCE(SUM(si.qty), 0)
+        FROM stockInventory si
+        INNER JOIN prodTag pt ON si.tagNo = pt.tagNo
+        WHERE pt.prodOrderId = #{prodOrderId}
+          AND si.warehouseCode = #{warehouseCode}
+          AND si.deleted = 0
+          AND pt.deleted = 0
+    </select>
+
+    <select id="findByLocIdWithU8" resultType="java.util.Map">
+        SELECT SUM
+            ( si.qty ) AS qty,
+            pt.inventoryCode,
+            pt.inventoryName ,
+            pt.spec
+        FROM
+            StockInventory AS si
+            LEFT JOIN v_prodTag AS pt ON si.tagNo = pt.tagNo
+        WHERE
+            si.deleted = 0
+            AND si.locId = #{locId}
+        GROUP BY
+            pt.inventoryCode,
+            pt.inventoryName ,
+            pt.spec
+        UNION ALL
+        SELECT
+            qty,
+            inventoryCode,
+            inventoryName,
+            '' AS spec
+        FROM
+            U8Stock
+        WHERE
+            deleted = 0
+            AND locId = #{locId}
+    </select>
+
+</mapper>

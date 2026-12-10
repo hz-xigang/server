@@ -5,6 +5,7 @@ import com.gz.xg.base.BaseController
 import com.gz.xg.enums.BusinessType
 import com.gz.xg.exception.ResponseResult
 import com.gz.xg.service.U8StockService
+import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
@@ -27,6 +28,17 @@ class U8StockController(
     @OpLog(title = "用友旧库存", opName = "Excel导入", businessType = BusinessType.IMPORT)
     fun importExcel(@RequestParam("file") file: MultipartFile): ResponseResult {
         return success(service.importExcel(file))
+    }
+
+    /**
+     * 按 ERP 单号和库位 ID（均可为空）查询用友旧库存列表。
+     */
+    @GetMapping("list")
+    fun list(
+        @RequestParam(required = false) erpOrderNo: String?,
+        @RequestParam(required = false) locId: String?
+    ): ResponseResult {
+        return success(service.list(erpOrderNo, locId))
     }
 
     /**
