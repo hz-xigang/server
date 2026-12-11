@@ -27,4 +27,15 @@ class U8StockTagDetailPlusService : ServiceImpl<U8StockTagDetailMapper, U8StockT
                 details.fold(BigDecimal.ZERO) { acc, item -> acc.add(item.qty ?: BigDecimal.ZERO) }
             }
     }
+
+    /**
+     * 按主表 ID 集合查询未删除的打标明细。
+     */
+    fun listActiveByTagIds(tagIds: Collection<String>): List<U8StockTagDetail> {
+        if (tagIds.isEmpty()) return emptyList()
+        val wrapper = LambdaQueryWrapper<U8StockTagDetail>()
+            .`in`(U8StockTagDetail::getTagId, tagIds)
+            .and { it.eq(U8StockTagDetail::getDeleted, false).or().isNull(U8StockTagDetail::getDeleted) }
+        return list(wrapper)
+    }
 }
