@@ -160,12 +160,25 @@ public class U8Test {
     }
 
     public static void main(String[] args) {
-        ArrayList<String> list = new ArrayList<>();
-        for (int i = 0; i < 10; i++) {
-            list.add("\"2026-0"+i+"\"");
+        String sql = """
+                INSERT INTO [dbo].[Gateway] ([ID], [CompanyID], [GatewaySN], [GatewayName], [Type], [Memo], [RegTime], [OperatorID], [Operator], [Status])
+                VALUES
+                ('#{id}', '260409100512597cyt0012', '#{sn}', '湖北银飞', ' ', '', NULL, '01', '系统管理员', '1');
+                """;
+
+        String prefix = "HBYF260";
+
+
+        for (int i = 1; i < 301 ; i++) {
+            String result = String.format("%03d", i);
+            String id = IdUtil.INSTANCE.generateId();
+
+            System.err.println(
+                    sql.replace("#{id}",id)
+                            .replace("#{sn}",prefix+result)
+            );
         }
 
-        System.err.println( String.join(",", list));
 
     }
 

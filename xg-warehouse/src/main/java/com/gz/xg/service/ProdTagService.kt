@@ -265,15 +265,10 @@ class ProdTagService(
             throw WebException("条码【${tagNo}】已在此发货单中发货，请勿重复扫描")
         }
 
-        // 2. 计算该存货编码的历史已发总数量
-        val historyProdTags = if (historyTagNos.isNotEmpty()) {
-            prodTagPlusService.listByTagNos(historyTagNos.toList())
-        } else {
-            emptyList()
-        }
-        val historyQty = historyProdTags
+        // 2. 计算该存货编码的历史已发总数量（直接汇总 shipRecord，兼容正常库存与旧库存混发）
+        val historyQty = historyRecords
             .filter { it.inventoryCode == tag.inventoryCode }
-            .fold(BigDecimal.ZERO) { acc, t -> acc.add(t.qty ?: BigDecimal.ZERO) }
+            .fold(BigDecimal.ZERO) { acc, r -> acc.add(r.qty ?: BigDecimal.ZERO) }
 
         // 3. 计算该存货编码在发货指令单中的计划发货总数量
         val planQty = matchedDetails.fold(BigDecimal.ZERO) { acc, d ->

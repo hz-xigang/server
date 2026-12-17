@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.DefaultTransactionDefinition
+import java.math.BigDecimal
 
 @Service
 class ShipRecordService(
@@ -33,11 +34,66 @@ class ShipRecordService(
     fun add(addStockOrder: AddStockOrder): String {
 
         val shipOrder = shipOrderPlusService.findByNo(addStockOrder.no)
-        val tagNos = addStockOrder.tagNos
+        val tagNos = addStockOrder.tagNos.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (tagNos.isEmpty()) {
+            throw WebException("纸箱条码不能为空")
+        }
         val shipRecords = arrayListOf<ShipRecord>()
 
         val prodTags = prodTagPlusService.listByTagNos(tagNos)
+        val tagByNo = prodTags.associateBy { it.tagNo }
+        val missingTags = tagNos.filterNot { tagByNo.containsKey(it) }
+        if (missingTags.isNotEmpty()) {
+            throw WebException("条码【${missingTags.joinToString(",")}】不存在")
+        }
+
         val orderDetails = shipOrderDetailPlusService.listByPId(shipOrder.id)
+        if (orderDetails.isEmpty()) {
+            throw WebException("发货单【${shipOrder.shipNo}】没有明细数据")
+        }
+
+        val historyRecords = plusService.listByShipOrder(shipOrder.shipNo)
+        val historyTagNos = historyRecords.mapNotNull { it.tagNo }.filter { it.isNotBlank() }.toSet()
+        val duplicateTags = tagNos.filter { historyTagNos.contains(it) }
+        if (duplicateTags.isNotEmpty()) {
+            throw WebException("条码【${duplicateTags.joinToString(",")}】已在此发货单中发货，请勿重复扫描")
+        }
+
+        val planQtyByInvCode = orderDetails.groupBy { it.inventoryCode }
+            .mapValues { (_, details) ->
+                details.fold(BigDecimal.ZERO) { acc, d -> acc.add(d.qty ?: BigDecimal.ZERO) }
+            }
+        val shippedQtyByInvCode = historyRecords.groupBy { it.inventoryCode }
+            .mapValues { (_, records) ->
+                records.fold(BigDecimal.ZERO) { acc, r -> acc.add(r.qty ?: BigDecimal.ZERO) }
+            }
+
+        val currentQtyByInvCode = linkedMapOf<String, BigDecimal>()
+        for (tag in prodTags) {
+            if (!planQtyByInvCode.containsKey(tag.inventoryCode)) {
+                throw WebException("【${tag.tagNo}】存货编码【${tag.inventoryCode}】不在发货指令清单中")
+            }
+            val qty = tag.qty ?: BigDecimal.ZERO
+            currentQtyByInvCode[tag.inventoryCode] =
+                (currentQtyByInvCode[tag.inventoryCode] ?: BigDecimal.ZERO).add(qty)
+        }
+
+        for ((invCode, currentQty) in currentQtyByInvCode) {
+            val planQty = planQtyByInvCode.getValue(invCode)
+            val alreadyShipped = shippedQtyByInvCode[invCode] ?: BigDecimal.ZERO
+            val newTotal = alreadyShipped.add(currentQty)
+            if (newTotal > planQty) {
+                throw WebException(
+                    "存货编码【${invCode}】累计发货数量(${newTotal})不能大于发货单明细计划数量(${planQty})"
+                )
+            }
+        }
+
+        val allDetailsShipped = planQtyByInvCode.all { (invCode, planQty) ->
+            val alreadyShipped = shippedQtyByInvCode[invCode] ?: BigDecimal.ZERO
+            val currentQty = currentQtyByInvCode[invCode] ?: BigDecimal.ZERO
+            alreadyShipped.add(currentQty) >= planQty
+        }
 
 
         val definition = DefaultTransactionDefinition()
@@ -84,10 +140,14 @@ class ShipRecordService(
             plusService.saveBatch(shipRecords)
             val u8ErrorMsg = stockOutService.addByShip(shipRecords, outNo, shipOrder, orderDetails)
 
-            LambdaUpdateChainWrapper(shipOrderPlusService.baseMapper)
-                .set(ShipOrder::getStatus,1)
-                .eq(ShipOrder::getId,shipOrder.id)
-                .update()
+            if (allDetailsShipped) {
+                LambdaUpdateChainWrapper(shipOrderPlusService.baseMapper)
+                    .set(ShipOrder::getStatus, 1)
+                    .eq(ShipOrder::getId, shipOrder.id)
+                    .update()
+            } else {
+                log.info("发货单仍有未发完明细，保持 ShipOrder.status = 0: shipNo={}", shipOrder.shipNo)
+            }
 
             pmt.commit(status)
             log.info("发货确认成功: shipNo={}, 出库单号={}, 发货条数={}", shipOrder.shipNo, outNo, shipRecords.size)

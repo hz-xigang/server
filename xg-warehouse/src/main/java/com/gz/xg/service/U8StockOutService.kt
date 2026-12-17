@@ -1,6 +1,7 @@
 package com.gz.xg.service
 
 import com.baomidou.mybatisplus.extension.conditions.update.LambdaUpdateChainWrapper
+import com.google.gson.Gson
 import com.gz.xg.UserContext
 import com.gz.xg.base.BaseService
 import com.gz.xg.domain.entity.ShipOrder
@@ -17,10 +18,11 @@ import com.gz.xg.service.plus.U8StockOutPlusService
 import com.gz.xg.service.plus.U8StockPlusService
 import com.gz.xg.service.plus.U8StockTagDetailPlusService
 import com.gz.xg.service.plus.U8StockTagPlusService
-import com.gz.xg.u8.dto.U8SalesStockOutDetailRequest
-import com.gz.xg.u8.dto.U8SalesStockOutRequest
-import com.gz.xg.u8.service.U8SalesStockOutService
+import com.gz.xg.u8.dto.U8StockMoveDetailRequest
+import com.gz.xg.u8.dto.U8StockMoveRequest
+import com.gz.xg.u8.service.U8StockMoveService
 import com.gz.xg.util.IdUtil
+import com.gz.xg.util.LocUtil
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
@@ -43,7 +45,7 @@ class U8StockOutService(
     private val shipOrderDetailPlusService: ShipOrderDetailPlusService,
     private val shipRecordPlusService: ShipRecordPlusService,
     private val sysSequenceService: SysSequenceService,
-    private val u8SalesStockOutService: U8SalesStockOutService,
+    private val u8StockMoveService: U8StockMoveService,
     private val transactionManager: PlatformTransactionManager
 ) : BaseService() {
 
@@ -54,7 +56,8 @@ class U8StockOutService(
         val tagById: Map<String, com.gz.xg.domain.entity.U8StockTag>,
         val tagDetails: List<com.gz.xg.domain.entity.U8StockTagDetail>,
         val u8StockMap: Map<String, com.gz.xg.domain.entity.U8Stock>,
-        val deductQtyByStockId: Map<String, BigDecimal>
+        val deductQtyByStockId: Map<String, BigDecimal>,
+        val allDetailsShipped: Boolean
     )
 
     /**
@@ -124,18 +127,6 @@ class U8StockOutService(
         val now = LocalDateTime.now()
         val totalQty = tagDetails.fold(BigDecimal.ZERO) { acc, item -> acc.add(item.qty ?: BigDecimal.ZERO) }
 
-        val stockOut = U8StockOut().apply {
-            id = outId
-            receiptNo = outNo
-            shipOrderNo = shipOrder.shipNo
-            qty = totalQty
-            userId = user?.userId
-            realName = user?.realName ?: user?.username
-            u8Sync = 1
-            createTime = now
-            deleted = false
-        }
-
         val outDetails = tagDetails.map { detail ->
             val tag = tagById.getValue(detail.tagId)
             val u8Stock = u8StockMap.getValue(detail.u8StockId)
@@ -182,42 +173,46 @@ class U8StockOutService(
             }
         }
 
-        val todayStr = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))
-        val u8DetailList = outDetails.groupBy { it.inventoryCode }.values.mapIndexed { index, group ->
-            val first = group.first()
-            val orderDetail = orderDetailMap.getValue(first.inventoryCode)
-            val groupQty = group.fold(BigDecimal.ZERO) { acc, item -> acc.add(item.qty ?: BigDecimal.ZERO) }
-            val unitWeight = orderDetail.unitWeight ?: BigDecimal.ZERO
-            val groupWeight = unitWeight.multiply(groupQty)
-            val invPosition = group.mapNotNull { it.locCode }
-                .filter { it.isNotBlank() }
-                .distinct()
-                .sorted()
-                .joinToString(",")
+        val clearedStockIds = deductQtyByStockId.filter { (stockId, deductQty) ->
+            val currentQty = u8StockMap.getValue(stockId).qty ?: BigDecimal.ZERO
+            currentQty.subtract(deductQty) <= BigDecimal.ZERO
+        }.keys
 
-            U8SalesStockOutDetailRequest().apply {
-                rowNo = index + 1
-                inventoryCode = orderDetail.inventoryCode ?: first.inventoryCode
-                inventoryName = orderDetail.inventoryName ?: first.inventoryName
-                spec = orderDetail.spec ?: ""
-                material = orderDetail.material ?: ""
-                packingMethod = orderDetail.packingMethod ?: ""
-                specWidth = orderDetail.specWidth ?: ""
-                customerCode = shipOrder.customerCode ?: ""
-                this.unitWeight = unitWeight
-                totalWeight = groupWeight
-                invAddCode = ""
-                unitName = orderDetail.unit ?: ""
-                auxiliaryQuantity = groupWeight
-                quantity = groupQty
-                this.invPosition = invPosition
-                batchNo = ""
-                rowMemo = "U8旧库存出库 共 ${group.size} 条"
-                salesOrderDetailId = orderDetail.m5 ?: ""
+        val todayStr = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))
+        val u8DetailList = outDetails.filter { it.u8StockId in clearedStockIds }
+            .groupBy { it.inventoryCode to (it.erpOrderNo?.trim() ?: "") }
+            .values
+            .mapIndexed { index, group ->
+                val first = group.first()
+                val orderDetail = orderDetailMap.getValue(first.inventoryCode)
+                val batchNo = first.erpOrderNo?.trim().orEmpty()
+
+                U8StockMoveDetailRequest().apply {
+                    rowNo = index + 1
+                    inventoryCode = orderDetail.inventoryCode ?: first.inventoryCode
+                    invPositionOut = LocUtil.joinLocCodesById(group.map { it.locId to it.locCode })
+                    invPositionIn = ""
+                    packingMethod = orderDetail.packingMethod
+                    specWidth = orderDetail.specWidth?.takeIf { it.isNotBlank() } ?: "0"
+                    this.batchNo = batchNo
+                    rowMemo = "U8旧库存出库 共 ${group.size} 条"
+                }
             }
+
+        val needSyncU8 = u8DetailList.isNotEmpty()
+        val stockOut = U8StockOut().apply {
+            id = outId
+            receiptNo = outNo
+            shipOrderNo = shipOrder.shipNo
+            qty = totalQty
+            userId = user?.userId
+            realName = user?.realName ?: user?.username
+            u8Sync = if (needSyncU8) 1 else 2
+            createTime = now
+            deleted = false
         }
 
-        val u8Request = U8SalesStockOutRequest().apply {
+        val u8Request = U8StockMoveRequest().apply {
             orderCode = outNo
             orderDate = todayStr
             warehouseCode = "01"
@@ -229,21 +224,27 @@ class U8StockOutService(
         }
 
         TransactionTemplate(transactionManager).executeWithoutResult {
-            val response = try {
-                u8SalesStockOutService.pushSalesStockOut(u8Request)
-            } catch (e: Exception) {
-                log.error("U8 旧库存成品出仓接口调用异常: receiptNo={}, shipNo={}", outNo, shipOrder.shipNo, e)
-                throw WebException("U8成品出仓接口调用异常: ${e.message}")
+            if (needSyncU8) {
+                val response = try {
+                    u8StockMoveService.pushStockMove(u8Request)
+                } catch (e: Exception) {
+                    log.error("U8 旧库存发货货位调整接口调用异常: receiptNo={}, shipNo={}", outNo, shipOrder.shipNo, e)
+                    throw WebException("U8发货货位调整接口调用异常: ${e.message}")
+                }
+                if (!response.isSuccess) {
+                    log.error(
+                        "U8 旧库存发货货位调整推送失败: receiptNo={}, shipNo={}, 原因={}",
+                        outNo,
+                        shipOrder.shipNo,
+                        response.returnMessage
+                    )
+                    throw WebException("U8发货货位调整推送失败: ${response.returnMessage ?: "未知错误"}")
+                }
+            } else {
+                log.info("U8 旧库存本次出库未清零任何 U8Stock，跳过 U8 货位调整推送: receiptNo={}, shipNo={}", outNo, shipOrder.shipNo)
             }
-            if (!response.isSuccess) {
-                log.error(
-                    "U8 旧库存成品出仓推送失败: receiptNo={}, shipNo={}, 原因={}",
-                    outNo,
-                    shipOrder.shipNo,
-                    response.returnMessage
-                )
-                throw WebException("U8成品出仓推送失败: ${response.returnMessage ?: "未知错误"}")
-            }
+
+            System.err.println(Gson().toJson(u8Request))
 
             plusService.save(stockOut)
             detailPlusService.saveBatch(outDetails)
@@ -268,10 +269,14 @@ class U8StockOutService(
             }
             u8StockPlusService.updateBatchById(updatedStocks)
 
-            LambdaUpdateChainWrapper(shipOrderPlusService.baseMapper)
-                .set(ShipOrder::getStatus, 1)
-                .eq(ShipOrder::getId, shipOrder.id)
-                .update()
+            if (ctx.allDetailsShipped) {
+                LambdaUpdateChainWrapper(shipOrderPlusService.baseMapper)
+                    .set(ShipOrder::getStatus, 1)
+                    .eq(ShipOrder::getId, shipOrder.id)
+                    .update()
+            } else {
+                log.info("发货单仍有未发完明细，保持 ShipOrder.status = 0: shipNo={}", shipOrder.shipNo)
+            }
         }
 
         log.info(
@@ -286,7 +291,9 @@ class U8StockOutService(
             "id" to outId,
             "receiptNo" to outNo,
             "shipOrderNo" to shipOrder.shipNo,
-            "qty" to totalQty
+            "qty" to totalQty,
+            "u8Synced" to needSyncU8,
+            "shipOrderCompleted" to ctx.allDetailsShipped
         )
     }
 
@@ -326,6 +333,7 @@ class U8StockOutService(
             .associateBy { it.id }
 
         val deductQtyByStockId = linkedMapOf<String, BigDecimal>()
+        val currentQtyByInvCode = linkedMapOf<String, BigDecimal>()
         for (detail in tagDetails) {
             val tag = tagById.getValue(detail.tagId)
             if (!orderDetailMap.containsKey(detail.inventoryCode)) {
@@ -340,6 +348,8 @@ class U8StockOutService(
             }
             deductQtyByStockId[detail.u8StockId] =
                 (deductQtyByStockId[detail.u8StockId] ?: BigDecimal.ZERO).add(qty)
+            currentQtyByInvCode[detail.inventoryCode] =
+                (currentQtyByInvCode[detail.inventoryCode] ?: BigDecimal.ZERO).add(qty)
         }
 
         for ((stockId, deductQty) in deductQtyByStockId) {
@@ -352,6 +362,33 @@ class U8StockOutService(
             }
         }
 
+        val planQtyByInvCode = orderDetails.groupBy { it.inventoryCode }
+            .mapValues { (_, details) ->
+                details.fold(BigDecimal.ZERO) { acc, item -> acc.add(item.qty ?: BigDecimal.ZERO) }
+            }
+        val shippedQtyByInvCode = shipRecordPlusService.listByShipOrder(shipOrder.shipNo)
+            .groupBy { it.inventoryCode }
+            .mapValues { (_, records) ->
+                records.fold(BigDecimal.ZERO) { acc, item -> acc.add(item.qty ?: BigDecimal.ZERO) }
+            }
+
+        for ((invCode, currentQty) in currentQtyByInvCode) {
+            val planQty = planQtyByInvCode[invCode] ?: BigDecimal.ZERO
+            val alreadyShipped = shippedQtyByInvCode[invCode] ?: BigDecimal.ZERO
+            val newTotal = alreadyShipped.add(currentQty)
+            if (newTotal > planQty) {
+                throw WebException(
+                    "存货编码【${invCode}】累计发货数量(${newTotal})不能大于发货单明细计划数量(${planQty})"
+                )
+            }
+        }
+
+        val allDetailsShipped = planQtyByInvCode.all { (invCode, planQty) ->
+            val alreadyShipped = shippedQtyByInvCode[invCode] ?: BigDecimal.ZERO
+            val currentQty = currentQtyByInvCode[invCode] ?: BigDecimal.ZERO
+            alreadyShipped.add(currentQty) >= planQty
+        }
+
         return ValidatedShipOutContext(
             shipOrder = shipOrder,
             orderDetailMap = orderDetailMap,
@@ -359,7 +396,8 @@ class U8StockOutService(
             tagById = tagById,
             tagDetails = tagDetails,
             u8StockMap = u8StockMap,
-            deductQtyByStockId = deductQtyByStockId
+            deductQtyByStockId = deductQtyByStockId,
+            allDetailsShipped = allDetailsShipped
         )
     }
 }

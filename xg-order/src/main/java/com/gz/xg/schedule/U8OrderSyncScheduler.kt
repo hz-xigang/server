@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component
  * U8 订单同步定时任务
  * 定时自动从 U8 系统同步各类单据至 WMS
  */
-//@Component
+@Component
 class U8OrderSyncScheduler(
     private val prodOrderSyncService: ProdOrderSyncService,
     private val transferOrderSyncService: TransferOrderSyncService,
