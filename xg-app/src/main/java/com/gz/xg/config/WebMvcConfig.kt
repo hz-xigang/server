@@ -13,6 +13,6 @@ class WebMvcConfig(
     override fun addInterceptors(registry: InterceptorRegistry) {
         registry.addInterceptor(authInterceptor)
             .addPathPatterns("/api/**")
-            .excludePathPatterns("/api/user/login","/static/**")
+            .excludePathPatterns("/api/user/login", "/static/**", "/api/u8/sql/test/**")
     }
 }

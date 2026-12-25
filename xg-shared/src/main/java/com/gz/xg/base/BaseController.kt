@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component
  * @author system
  */
 @Component
- class BaseController {
+open class BaseController {
 
 
     /**

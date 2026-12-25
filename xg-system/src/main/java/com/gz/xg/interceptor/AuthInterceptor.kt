@@ -32,12 +32,12 @@ class AuthInterceptor(
                 tokenParam.removePrefix("Bearer ").trim()
             }
             else -> {
-                throw WebException("未登录或token无效")
+                throw WebException(401, "未登录或token无效")
             }
         }
 
         if (token.isBlank()) {
-            throw WebException("未登录或token无效")
+            throw WebException(401, "未登录或token无效")
         }
 
         UserContext.set(jwtService.parseToken(token))

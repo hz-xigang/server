@@ -74,4 +74,38 @@ class FileTempPlusService : ServiceImpl<FileTempMapper, FileTemp>() {
 
     }
 
+    /**
+     * 优先按传入 tempId 查询未删除模板，未传时按 type 查询默认模板（或任意未删除模板）。
+     */
+    fun findByIdOrDefault(tempId: String?, type: Int): FileTemp? {
+        val cleanTempId = tempId?.trim()
+        if (!cleanTempId.isNullOrBlank()) {
+            return getOne(
+                LambdaQueryWrapper<FileTemp>()
+                    .eq(FileTemp::getId, cleanTempId)
+                    .eq(FileTemp::getDeleted, 0)
+            ) ?: throw WebException("模板不存在")
+        }
+
+        val defaultTemp = getOne(
+            LambdaQueryWrapper<FileTemp>()
+                .eq(FileTemp::getType, type)
+                .eq(FileTemp::getIsDefault, true)
+                .eq(FileTemp::getDeleted, 0)
+                .orderByDesc(FileTemp::getId)
+                .last("OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY")
+        )
+        if (defaultTemp != null) {
+            return defaultTemp
+        }
+
+        return getOne(
+            LambdaQueryWrapper<FileTemp>()
+                .eq(FileTemp::getType, type)
+                .eq(FileTemp::getDeleted, 0)
+                .orderByDesc(FileTemp::getId)
+                .last("OFFSET 0 ROWS FETCH NEXT 1 ROWS ONLY")
+        )
+    }
+
 }

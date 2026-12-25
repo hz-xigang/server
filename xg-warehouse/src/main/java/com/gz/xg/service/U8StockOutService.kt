@@ -20,6 +20,7 @@ import com.gz.xg.service.plus.U8StockTagDetailPlusService
 import com.gz.xg.service.plus.U8StockTagPlusService
 import com.gz.xg.u8.dto.U8StockMoveDetailRequest
 import com.gz.xg.u8.dto.U8StockMoveRequest
+import com.gz.xg.u8.service.U8SqlService
 import com.gz.xg.u8.service.U8StockMoveService
 import com.gz.xg.util.IdUtil
 import com.gz.xg.util.LocUtil
@@ -46,6 +47,7 @@ class U8StockOutService(
     private val shipRecordPlusService: ShipRecordPlusService,
     private val sysSequenceService: SysSequenceService,
     private val u8StockMoveService: U8StockMoveService,
+    private val u8SqlService: U8SqlService,
     private val transactionManager: PlatformTransactionManager
 ) : BaseService() {
 
@@ -185,12 +187,30 @@ class U8StockOutService(
             .mapIndexed { index, group ->
                 val first = group.first()
                 val orderDetail = orderDetailMap.getValue(first.inventoryCode)
+                val resolvedInvCode = orderDetail.inventoryCode ?: first.inventoryCode
                 val batchNo = first.erpOrderNo?.trim().orEmpty()
+                val u8PositionOut = if (!resolvedInvCode.isNullOrBlank() && batchNo.isNotBlank()) {
+                    u8SqlService.getBatchProperty(resolvedInvCode, batchNo)
+                } else {
+                    null
+                }
+                val resolvedPositionOut = if (!u8PositionOut.isNullOrBlank()) {
+                    u8PositionOut
+                } else {
+                    val fallback = LocUtil.joinLocCodesById(group.map { it.locId to it.locCode })
+                    log.warn(
+                        "GetBatchProperty 未获取到 U8 原货位，回退本地库位拼接: inventoryCode={}, erpOrderNo={}, fallback={}",
+                        resolvedInvCode,
+                        batchNo,
+                        fallback
+                    )
+                    fallback
+                }
 
                 U8StockMoveDetailRequest().apply {
                     rowNo = index + 1
-                    inventoryCode = orderDetail.inventoryCode ?: first.inventoryCode
-                    invPositionOut = LocUtil.joinLocCodesById(group.map { it.locId to it.locCode })
+                    inventoryCode = resolvedInvCode
+                    invPositionOut = resolvedPositionOut
                     invPositionIn = ""
                     packingMethod = orderDetail.packingMethod
                     specWidth = orderDetail.specWidth?.takeIf { it.isNotBlank() } ?: "0"

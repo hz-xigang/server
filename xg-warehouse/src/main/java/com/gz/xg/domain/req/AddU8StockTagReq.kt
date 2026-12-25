@@ -11,6 +11,8 @@ import java.math.BigDecimal
  * 新增 U8 打标单请求
  */
 data class AddU8StockTagReq(
+    val tempId: String? = null,
+
     @field:NotEmpty(message = "打标明细不能为空")
     @field:Valid
     val items: List<U8StockTagItemReq> = emptyList()

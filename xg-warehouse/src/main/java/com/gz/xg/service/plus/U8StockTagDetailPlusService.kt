@@ -38,4 +38,17 @@ class U8StockTagDetailPlusService : ServiceImpl<U8StockTagDetailMapper, U8StockT
             .and { it.eq(U8StockTagDetail::getDeleted, false).or().isNull(U8StockTagDetail::getDeleted) }
         return list(wrapper)
     }
+
+    /**
+     * 按 ERP 单号模糊查询未删除明细对应的主表 ID 集合。
+     */
+    fun listActiveTagIdsByErpOrderNo(erpOrderNo: String): Set<String> {
+        val cleanOrderNo = erpOrderNo.trim()
+        if (cleanOrderNo.isBlank()) return emptySet()
+        val wrapper = LambdaQueryWrapper<U8StockTagDetail>()
+            .select(U8StockTagDetail::getTagId)
+            .like(U8StockTagDetail::getErpOrderNo, cleanOrderNo)
+            .and { it.eq(U8StockTagDetail::getDeleted, false).or().isNull(U8StockTagDetail::getDeleted) }
+        return list(wrapper).mapNotNull { it.tagId }.toSet()
+    }
 }

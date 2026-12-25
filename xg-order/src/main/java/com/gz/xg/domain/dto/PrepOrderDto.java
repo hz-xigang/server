@@ -1,5 +1,8 @@
 package com.gz.xg.domain.dto;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.gz.xg.jackson.FlexibleLocalDateTimeDeserializer;
 import lombok.Data;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -43,6 +46,8 @@ public class PrepOrderDto {
     /**
      * 排程计划要求的最佳发货装车时间
      */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "GMT+8")
+    @JsonDeserialize(using = FlexibleLocalDateTimeDeserializer.class)
     private LocalDateTime deliveryTime;
 
     /**
@@ -63,6 +68,8 @@ public class PrepOrderDto {
     /**
      * WMS系统内该单据记录的同步创建时间
      */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss", timezone = "GMT+8")
+    @JsonDeserialize(using = FlexibleLocalDateTimeDeserializer.class)
     private LocalDateTime createTime;
 
     /**

@@ -57,9 +57,9 @@ class JwtService(
                 type = (claims["type"] as? Number)?.toInt()
             )
         } catch (_: JwtException) {
-            throw WebException("token已过期或无效")
+            throw WebException(401, "token已过期或无效")
         } catch (_: IllegalArgumentException) {
-            throw WebException("token已过期或无效")
+            throw WebException(401, "token已过期或无效")
         }
     }
 
