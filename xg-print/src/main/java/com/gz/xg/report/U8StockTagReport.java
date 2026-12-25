@@ -14,6 +14,12 @@ import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.xssf.usermodel.XSSFAnchor;
+import org.apache.poi.xssf.usermodel.XSSFClientAnchor;
+import org.apache.poi.xssf.usermodel.XSSFDrawing;
+import org.apache.poi.xssf.usermodel.XSSFPicture;
+import org.apache.poi.xssf.usermodel.XSSFShape;
+import org.apache.poi.xssf.usermodel.XSSFSheet;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -27,10 +33,14 @@ import java.util.Map;
 
 /**
  * U8 旧库存打标条码标签 PDF 报表生成器。
- * 支持 #订单号#、#存货编号#、#存货名称#、#数量# 模板行循环填充，
- * 并在最后一条明细记录下方自动生成流水号（tagNo）对应的 Code128 条形码图片。
+ * 支持 #订单号#、#存货编号#、#存货名称#、#数量# 模板行循环填充：
+ * 1. 若模板中存在名为“条码”的占位图片，则根据明细记录数将占位图锚点下移 (rowCount - 1) 行，
+ *    再通过 PdfUtil.excel2Pdf/mergeExcelsToPdf 按名称替换为 Code128 条形码（保留原占位图尺寸与边距）；
+ * 2. 若模板中不存在“条码”占位图片，则在最后一条明细记录下方自动插入 Code128 条形码行作为兜底。
  */
 public class U8StockTagReport {
+
+    private static final String BARCODE_SHAPE_NAME = "条码";
 
     private static final String[] DETAIL_PLACEHOLDERS = {
             "#订单号#", "#存货编号#", "#存货名称#", "#数量#"
@@ -50,8 +60,11 @@ public class U8StockTagReport {
             throw new WebException("模板文件不存在: " + templatePath);
         }
 
-        byte[] excelBytes = fillTemplate(templatePath, data);
-        return PdfUtil.excel2Pdf(new ByteArrayInputStream(excelBytes));
+        FillResult result = fillTemplate(templatePath, data);
+        Map<String, byte[]> imageReplacements = result.hasBarcodePlaceholder
+                ? buildImageReplacements(data)
+                : Collections.emptyMap();
+        return PdfUtil.excel2Pdf(new ByteArrayInputStream(result.excelBytes), imageReplacements);
     }
 
     /**
@@ -73,21 +86,26 @@ public class U8StockTagReport {
         List<Map<String, byte[]>> imageReplacementsList = new ArrayList<>(dataList.size());
 
         for (Map<String, Object> data : dataList) {
-            excelByteList.add(fillTemplate(templatePath, data));
-            imageReplacementsList.add(Collections.emptyMap());
+            FillResult result = fillTemplate(templatePath, data);
+            excelByteList.add(result.excelBytes);
+            imageReplacementsList.add(
+                    result.hasBarcodePlaceholder
+                            ? buildImageReplacements(data)
+                            : Collections.emptyMap()
+            );
         }
 
         return PdfUtil.mergeExcelsToPdf(excelByteList, imageReplacementsList);
     }
 
-    @SuppressWarnings("unchecked")
-    private byte[] fillTemplate(String templatePath, Map<String, Object> data) throws Exception {
+    private FillResult fillTemplate(String templatePath, Map<String, Object> data) throws Exception {
         try (FileInputStream fis = new FileInputStream(templatePath);
              Workbook workbook = WorkbookFactory.create(fis);
              ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
 
             Sheet sheet = workbook.getSheetAt(0);
             List<Map<String, Object>> detailList = extractDetailList(data.get("list"));
+            boolean hasBarcodePlaceholder = hasBarcodePlaceholder(sheet);
 
             // 1. 定位包含明细占位符 #订单号# 等的模板行
             TemplateRowLocation loc = findTemplateRow(sheet);
@@ -105,11 +123,15 @@ public class U8StockTagReport {
                 Map<Integer, CellTemplate> cellTemplates = captureRowTemplates(templateRow);
 
                 int rowCount = detailList.size();
-                if (rowCount > 1) {
+                int shiftDelta = Math.max(rowCount, 1) - 1;
+                if (shiftDelta > 0) {
                     int lastRowNum = sheet.getLastRowNum();
                     if (lastRowNum > templateRowIdx) {
-                        sheet.shiftRows(templateRowIdx + 1, lastRowNum, rowCount - 1, true, false);
+                        sheet.shiftRows(templateRowIdx + 1, lastRowNum, shiftDelta, true, false);
                     }
+                    // 显式将模板行下方的“条码”占位图片等浮动元素下移 shiftDelta 行
+                    shiftPicturesBelowRow(sheet, templateRowIdx, shiftDelta);
+
                     for (int i = 1; i < rowCount; i++) {
                         Row targetRow = sheet.createRow(templateRowIdx + i);
                         targetRow.setHeight(templateRowHeight);
@@ -128,7 +150,6 @@ public class U8StockTagReport {
                     barcodeRowIdx = templateRowIdx + rowCount;
                 }
             } else {
-                // 未找到明细模板行时，在末尾追加条码行
                 barcodeRowIdx = sheet.getLastRowNum() + 1;
                 firstCol = 0;
                 lastCol = 3;
@@ -137,12 +158,62 @@ public class U8StockTagReport {
             // 2. 替换工作表中可能存在的主表字段占位符（#流水号#、#总数量#、#日期#）
             replaceMasterPlaceholders(sheet, data);
 
-            // 3. 在最后一条记录后插入流水号（tagNo）对应的 Code128 条形码图片
-            insertBarcodeRow(workbook, sheet, barcodeRowIdx, firstCol, lastCol, data.get("流水号"));
+            // 3. 若模板中无“条码”占位图片，则在最后一条记录下方自动插入条码行作为兜底
+            if (!hasBarcodePlaceholder) {
+                insertBarcodeRow(workbook, sheet, barcodeRowIdx, firstCol, lastCol, data.get("流水号"));
+            }
 
             workbook.write(bos);
-            return bos.toByteArray();
+            return new FillResult(bos.toByteArray(), hasBarcodePlaceholder);
         }
+    }
+
+    private boolean hasBarcodePlaceholder(Sheet sheet) {
+        if (!(sheet instanceof XSSFSheet xssfSheet)) {
+            return false;
+        }
+        XSSFDrawing drawing = xssfSheet.getDrawingPatriarch();
+        if (drawing == null) {
+            return false;
+        }
+        for (XSSFShape shape : drawing.getShapes()) {
+            if (shape instanceof XSSFPicture picture && BARCODE_SHAPE_NAME.equals(picture.getShapeName())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void shiftPicturesBelowRow(Sheet sheet, int templateRowIdx, int delta) {
+        if (delta <= 0 || !(sheet instanceof XSSFSheet xssfSheet)) {
+            return;
+        }
+        XSSFDrawing drawing = xssfSheet.getDrawingPatriarch();
+        if (drawing == null) {
+            return;
+        }
+        for (XSSFShape shape : drawing.getShapes()) {
+            XSSFAnchor rawAnchor = shape.getAnchor();
+            if (rawAnchor instanceof XSSFClientAnchor anchor && anchor.getRow1() > templateRowIdx) {
+                anchor.setRow1(anchor.getRow1() + delta);
+                anchor.setRow2(anchor.getRow2() + delta);
+            }
+        }
+    }
+
+    private Map<String, byte[]> buildImageReplacements(Map<String, Object> data) throws Exception {
+        Map<String, byte[]> imageReplacements = new HashMap<>();
+        Object tagNoObj = data.get("流水号");
+        if (tagNoObj != null) {
+            String tagNo = String.valueOf(tagNoObj).trim();
+            if (!tagNo.isEmpty()) {
+                byte[] barcodeBytes = BarcodeUtil.generateCode128WithText(tagNo, 360, 70);
+                if (barcodeBytes != null && barcodeBytes.length > 0) {
+                    imageReplacements.put(BARCODE_SHAPE_NAME, barcodeBytes);
+                }
+            }
+        }
+        return imageReplacements;
     }
 
     @SuppressWarnings("unchecked")
@@ -350,6 +421,9 @@ public class U8StockTagReport {
         anchor.setRow2(barcodeRowIdx + 1);
         anchor.setAnchorType(ClientAnchor.AnchorType.MOVE_AND_RESIZE);
         drawing.createPicture(anchor, pictureIdx);
+    }
+
+    private record FillResult(byte[] excelBytes, boolean hasBarcodePlaceholder) {
     }
 
     private record TemplateRowLocation(int rowIndex, int firstCol, int lastCol) {
