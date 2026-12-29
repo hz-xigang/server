@@ -14,6 +14,7 @@ interface U8SqlMapper {
      * 调用 U8 存储过程 GetBatchProperty 查询指定存货与批次的原货位。
      */
     @Select("EXEC [U8].[U8API].dbo.GetBatchProperty @cinvcode = #{cinvcode}, @cbatch = #{cbatch}")
+    //@Select("SELECT '' ")
     fun getBatchProperty(
         @Param("cinvcode") cinvcode: String,
         @Param("cbatch") cbatch: String
